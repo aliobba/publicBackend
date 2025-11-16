@@ -1,5 +1,6 @@
 package com.ooredoo.report_builder.controller;
 
+import com.ooredoo.report_builder.dto.PosResponseDto;
 import com.ooredoo.report_builder.entity.POS;
 import com.ooredoo.report_builder.entity.Sector;
 import com.ooredoo.report_builder.services.PosService;
@@ -34,7 +35,6 @@ public class SectorController {
         return ResponseEntity.ok(sectorService.findAll(pageable));
     }
 
-
     @GetMapping("/{id}")
     public ResponseEntity<Sector> getSectorById(@PathVariable Integer id) {
         Optional<Sector> sector = sectorService.findById(id);
@@ -42,10 +42,13 @@ public class SectorController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /*@GetMapping("/enterprise/{enterpriseId}")
-    public ResponseEntity<List<Sector>> getSectorsByEnterpriseId(@PathVariable Integer enterpriseId) {
-        return ResponseEntity.ok(sectorService.findByEnterpriseId(enterpriseId));
-    }*/
+    /*
+     * @GetMapping("/enterprise/{enterpriseId}")
+     * public ResponseEntity<List<Sector>> getSectorsByEnterpriseId(@PathVariable
+     * Integer enterpriseId) {
+     * return ResponseEntity.ok(sectorService.findByEnterpriseId(enterpriseId));
+     * }
+     */
 
     @GetMapping("/without-head")
     public ResponseEntity<List<Sector>> getSectorsWithoutHead() {
@@ -58,8 +61,9 @@ public class SectorController {
     }
 
     @GetMapping("/posBySector/{sectorId}")
-    public ResponseEntity<List<POS>> getPOSBySectorId(@PathVariable Integer sectorId) {
-        return ResponseEntity.ok(posService.findBySectorId(sectorId));
+    public ResponseEntity<List<PosResponseDto>> getPOSBySectorId(@PathVariable Integer sectorId) {
+        List<PosResponseDto> posList = posService.findBySectorId(sectorId);
+        return ResponseEntity.ok(posList);
     }
 
     @PostMapping("/create-Sector")
@@ -76,7 +80,6 @@ public class SectorController {
                     .body(java.util.Map.of("error", "Error creating sector: " + e.getMessage()));
         }
     }
-
 
     @PutMapping("/updateSector/{id}")
     public ResponseEntity<?> updateSector(@PathVariable Integer id, @RequestBody Sector sector) {

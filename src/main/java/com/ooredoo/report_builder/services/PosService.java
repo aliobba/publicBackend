@@ -1,5 +1,6 @@
 package com.ooredoo.report_builder.services;
 
+import com.ooredoo.report_builder.dto.PosResponseDto;
 import com.ooredoo.report_builder.entity.POS;
 import com.ooredoo.report_builder.entity.Sector;
 import com.ooredoo.report_builder.enums.RoleType;
@@ -16,8 +17,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -39,16 +43,72 @@ public class PosService {
         return posRepository.findAll();
     }
 
-    public Page<POS> findAll(Pageable pageable) {
-        return posRepository.findAll(pageable);
+    public List<PosResponseDto> getPosByUserId(Integer userId) {
+
+        // POS où le user est dans la liste "users"
+        List<POS> asMember = posRepository.findByUsersId(userId);
+
+        // POS où le user est headOfPOS
+        List<POS> asHead = posRepository.findByHeadOfPOSId(userId)
+                .map(List::of)
+                .orElseGet(List::of);
+
+        // fusion + suppression de doublons
+        Set<POS> allPos = new HashSet<>();
+        allPos.addAll(asMember);
+        allPos.addAll(asHead);
+
+        return allPos.stream()
+                .map(pos -> PosResponseDto.builder()
+                        .id(pos.getId())
+                        .posName(pos.getPosName())
+                        .codeOfPOS(pos.getCodeOfPOS())
+                        .sectorId(
+                                pos.getSector() != null
+                                        ? pos.getSector().getId()
+                                        : null)
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    public Page<PosResponseDto> findAll(Pageable pageable) {
+        List<POS> posList = posRepository.findAll(pageable).getContent();
+
+        List<PosResponseDto> dtoList = posList.stream()
+                .map(pos -> PosResponseDto.builder()
+                        .id(pos.getId())
+                        .posName(pos.getPosName())
+                        .codeOfPOS(pos.getCodeOfPOS())
+                        .sectorId(
+                                pos.getSector() != null
+                                        ? pos.getSector().getId()
+                                        : null)
+                        .build())
+                .collect(Collectors.toList());
+
+        return dtoList.stream()
+                .collect(Collectors.collectingAndThen(
+                        Collectors.toList(),
+                        list -> new org.springframework.data.domain.PageImpl<>(list, pageable, posRepository.count())));
     }
 
     public Optional<POS> findById(Integer id) {
         return posRepository.findById(id);
     }
 
-    public List<POS> findBySectorId(Integer sectorId) {
-        return posRepository.findBySectorId(sectorId);
+    public List<PosResponseDto> findBySectorId(Integer sectorId) {
+        List<POS> pos = posRepository.findBySectorId(sectorId);
+        return pos.stream()
+                .map(p -> PosResponseDto.builder()
+                        .id(p.getId())
+                        .posName(p.getPosName())
+                        .codeOfPOS(p.getCodeOfPOS())
+                        .sectorId(
+                                p.getSector() != null
+                                        ? p.getSector().getId()
+                                        : null)
+                        .build())
+                .collect(Collectors.toList());
     }
 
     public Optional<POS> findByHeadOfPOSId(Integer headOfPOSId) {
@@ -60,39 +120,39 @@ public class PosService {
         if (pos.getPosName() == null || pos.getPosName().trim().isEmpty()) {
             throw new IllegalArgumentException("POS name is required");
         }
-        
+
         if (pos.getCodeOfPOS() == null || pos.getCodeOfPOS().trim().isEmpty()) {
             throw new IllegalArgumentException("POS code is required");
         }
-        
+
         if (pos.getSector() == null || pos.getSector().getId() == null) {
             throw new IllegalArgumentException("Sector is required");
         }
-        
+
         Sector sector = sectorRepository.findById(pos.getSector().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Sector not found"));
-        
+
         User manager = null;
         if (pos.getHeadOfPOS() != null && pos.getHeadOfPOS().getId() != null) {
             manager = userRepository.findById(pos.getHeadOfPOS().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Manager not found"));
         }
-        
+
         // Check if it's an update or create
         if (pos.getId() != null) {
             // Update existing POS
             POS existingPos = posRepository.findById(pos.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("POS not found with id: " + pos.getId()));
-            
+
             existingPos.setPosName(pos.getPosName());
             existingPos.setCodeOfPOS(pos.getCodeOfPOS());
             existingPos.setHeadOfPOS(manager);
             existingPos.setSector(sector);
-            
+
             if (manager != null) {
                 validatePOSHead(existingPos);
             }
-            
+
             log.info("Updating POS: {}", pos.getPosName());
             return posRepository.save(existingPos);
         } else {
@@ -103,11 +163,11 @@ public class PosService {
                     .headOfPOS(manager)
                     .sector(sector)
                     .build();
-            
+
             if (manager != null) {
                 validatePOSHead(newPos);
             }
-            
+
             log.info("Creating POS: {}", pos.getPosName());
             return posRepository.save(newPos);
         }
@@ -158,95 +218,106 @@ public class PosService {
 
     /**
      * Assign a user to a POS
-     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the user's enterprise) can perform this action
+     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the user's enterprise) can
+     * perform this action
      */
     @Transactional
-    public POS assignUserToPOS(Integer posId, Integer userId) {
+    public PosResponseDto assignUserToPOS(Integer posId, Integer userId) {
         // Get current authenticated user
         User currentUser = userService.getCurrentAuthenticatedUser();
-        
+
         // Check authorization
         validateUserAssignmentAuthorization(currentUser, userId);
-        
+
         // Find POS and user
         POS pos = posRepository.findById(posId)
                 .orElseThrow(() -> new ResourceNotFoundException("POS not found with id: " + posId));
-        
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
-        
+
         // Check if user is already assigned to this POS
         if (pos.getUsers().contains(user)) {
             throw new IllegalArgumentException("User is already assigned to this POS");
         }
-        
+
         // Assign user to POS
         user.setPos(pos);
         user.setPos_Code(pos.getCodeOfPOS());
         userRepository.save(user);
         pos.getUsers().add(user);
-        
+        posRepository.save(pos);
+
         log.info("User {} assigned to POS {} by user {}", userId, posId, currentUser.getId());
-        return posRepository.save(pos);
+
+        // 🔁 On retourne un DTO léger, sans lazy ni proxy
+        return PosResponseDto.builder()
+                .id(pos.getId())
+                .posName(pos.getPosName())
+                .codeOfPOS(pos.getCodeOfPOS())
+                .sectorId(pos.getSector() != null ? pos.getSector().getId() : null)
+                .build();
     }
 
     /**
      * Unassign a user from a POS
-     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the user's enterprise) can perform this action
+     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the user's enterprise) can
+     * perform this action
      */
     @Transactional
     public POS unassignUserFromPOS(Integer posId, Integer userId) {
         // Get current authenticated user
         User currentUser = userService.getCurrentAuthenticatedUser();
-        
+
         // Check authorization
         validateUserAssignmentAuthorization(currentUser, userId);
-        
+
         // Find POS and user
         POS pos = posRepository.findById(posId)
                 .orElseThrow(() -> new ResourceNotFoundException("POS not found with id: " + posId));
-        
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
-        
+
         // Check if user is assigned to this POS
         if (!pos.getUsers().contains(user)) {
             throw new IllegalArgumentException("User is not assigned to this POS");
         }
-        
+
         // Unassign user from POS
         user.setPos(null);
         user.setPos_Code(null);
         userRepository.save(user);
         pos.getUsers().remove(user);
-        
+
         log.info("User {} unassigned from POS {} by user {}", userId, posId, currentUser.getId());
         return posRepository.save(pos);
     }
 
     /**
      * Assign multiple users to a POS
-     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the users' enterprise) can perform this action
+     * Only MAIN_ADMIN or ENTERPRISE_ADMIN (managing the users' enterprise) can
+     * perform this action
      */
     @Transactional
     public POS assignUsersToPOS(Integer posId, List<Integer> userIds) {
         // Get current authenticated user
         User currentUser = userService.getCurrentAuthenticatedUser();
-        
+
         // Find POS
         POS pos = posRepository.findById(posId)
                 .orElseThrow(() -> new ResourceNotFoundException("POS not found with id: " + posId));
-        
+
         // Find all users and validate authorization for each
         List<User> users = userRepository.findAllById(userIds);
         if (users.size() != userIds.size()) {
             throw new ResourceNotFoundException("Some users not found");
         }
-        
+
         // Validate authorization for each user
         for (User user : users) {
             validateUserAssignmentAuthorization(currentUser, user.getId());
-            
+
             // Check if user is already assigned to this POS
             if (!pos.getUsers().contains(user)) {
                 user.setPos(pos);
@@ -255,7 +326,7 @@ public class PosService {
                 pos.getUsers().add(user);
             }
         }
-        
+
         log.info("Users {} assigned to POS {} by user {}", userIds, posId, currentUser.getId());
         return posRepository.save(pos);
     }
@@ -270,7 +341,8 @@ public class PosService {
     }
 
     /**
-     * Validate that the current user has permission to assign/unassign the target user
+     * Validate that the current user has permission to assign/unassign the target
+     * user
      * MAIN_ADMIN can assign any user
      * ENTERPRISE_ADMIN can only assign users from their enterprise
      */
@@ -279,20 +351,20 @@ public class PosService {
         if (currentUser.hasRole(RoleType.MAIN_ADMIN.getValue())) {
             return; // MAIN_ADMIN can assign any user
         }
-        
+
         // Check if user has ENTERPRISE_ADMIN role
         if (!currentUser.hasRole(RoleType.ENTERPRISE_ADMIN.getValue())) {
             throw new AccessDeniedException("Only MAIN_ADMIN or ENTERPRISE_ADMIN can assign users to POS");
         }
-        
+
         // ENTERPRISE_ADMIN can only assign users from their enterprise
         User targetUser = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + targetUserId));
-        
+
         if (targetUser.getEnterprise() == null || currentUser.getEnterprise() == null) {
             throw new AccessDeniedException("ENTERPRISE_ADMIN can only assign users from their enterprise");
         }
-        
+
         if (!targetUser.getEnterprise().getId().equals(currentUser.getEnterprise().getId())) {
             throw new AccessDeniedException("ENTERPRISE_ADMIN can only assign users from their enterprise");
         }

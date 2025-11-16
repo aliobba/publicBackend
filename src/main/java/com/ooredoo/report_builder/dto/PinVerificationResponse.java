@@ -13,6 +13,7 @@ public class PinVerificationResponse {
     private boolean valid;
     private String message;
     private EnterpriseThemeData enterpriseTheme;
+    private PosData pos;
     
     @Data
     @Builder
@@ -24,5 +25,15 @@ public class PinVerificationResponse {
         private String primaryColor;
         private String secondaryColor;
         private String logoUrl;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PosData {
+        private Integer posId;
+        private String posCode;
+        private String posName;
     }
 }

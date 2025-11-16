@@ -23,6 +23,8 @@ public interface POSRepository extends JpaRepository<POS, Integer> {
 
     Optional<POS> findByCodeOfPOS(String codePOS);
 
-    //List<POS> findByUsers_Id(Integer userId);
+    // 👇 NEW : tous les POS où le user fait partie du set "users"
+    List<POS> findByUsersId(Integer userId);
+    
     boolean existsByCodeOfPOS(String codeOfPOS);
 }

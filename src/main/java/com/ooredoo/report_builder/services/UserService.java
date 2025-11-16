@@ -58,14 +58,14 @@ public class UserService {
     @Autowired
     private POSRepository posRepository;
 
-    public UserService(EnterpriseRepository enterpriseRepository, RoleRepository roleRepository, TokenRepository tokenRepository, EmailService emailService, PasswordEncoder passwordEncoder) {
+    public UserService(EnterpriseRepository enterpriseRepository, RoleRepository roleRepository,
+            TokenRepository tokenRepository, EmailService emailService, PasswordEncoder passwordEncoder) {
         this.enterpriseRepository = enterpriseRepository;
         this.roleRepository = roleRepository;
         this.tokenRepository = tokenRepository;
         this.emailService = emailService;
         this.passwordEncoder = passwordEncoder;
     }
-
 
     public List<User> findAll() {
         return userRepository.findAll();
@@ -121,30 +121,30 @@ public class UserService {
         if (user.getLast_Name() == null || user.getLast_Name().trim().isEmpty()) {
             throw new IllegalArgumentException("Last name is required");
         }
-        
+
         var userRole = roleRepository.findByName("SIMPLE_USER")
                 .orElseThrow(() -> new IllegalStateException("Role user not initialized"));
-        
+
         if (userRepository.findByEmail(user.getEmail()).isPresent()) {
             throw new IllegalArgumentException("Email already exists: " + user.getEmail());
         }
-        
+
         var newUser = User.builder()
                 .first_Name(user.getFirst_Name())
                 .last_Name(user.getLast_Name())
                 .email(user.getEmail())
-                .password(user.getPassword() != null && !user.getPassword().trim().isEmpty() 
-                        ? passwordEncoder.encode(user.getPassword()) 
+                .password(user.getPassword() != null && !user.getPassword().trim().isEmpty()
+                        ? passwordEncoder.encode(user.getPassword())
                         : null) // No password for admin-created users
                 .pin(user.getPin())
                 .birthdate(user.getBirthdate())
-                .userType(user.getUserType() == null 
+                .userType(user.getUserType() == null
                         ? UserType.INTERNAL
                         : user.getUserType())
                 .enabled(false) // User needs activation
                 .accountLocked(false)
                 .build();
-        
+
         // Handle POS assignment if provided
         if (user.getPos_Code() != null && !user.getPos_Code().trim().isEmpty()) {
             POS pos = posRepository.findByCodeOfPOS(user.getPos_Code())
@@ -152,39 +152,44 @@ public class UserService {
 
             newUser.setPos_Code(user.getPos_Code());
             newUser.setPos(pos);
-            
+
             // Validate role for POS users
             if (user.getUserType() != null && user.getUserType().equals(UserType.POS)) {
                 if (user.getRole() != null) {
                     // Fetch full role entity if only ID is provided
                     Role roleToValidate = user.getRole();
-                    if (roleToValidate.getId() != null && (roleToValidate.getName() == null || roleToValidate.getName().trim().isEmpty())) {
+                    if (roleToValidate.getId() != null
+                            && (roleToValidate.getName() == null || roleToValidate.getName().trim().isEmpty())) {
                         Integer roleId = roleToValidate.getId();
                         roleToValidate = roleRepository.findById(roleId)
                                 .orElseThrow(() -> new ResourceNotFoundException("Role not found with id: " + roleId));
                     }
-                    
+
                     // Check if user has valid POS role
                     if (roleToValidate.getName() != null) {
-                        boolean hasValidPOSRole = roleToValidate.getName().equals(RoleType.HEAD_OF_POS.getValue()) 
-                                        || roleToValidate.getName().equals(RoleType.COMMERCIAL_POS.getValue());
-                        
+                        boolean hasValidPOSRole = roleToValidate.getName().equals(RoleType.HEAD_OF_POS.getValue())
+                                || roleToValidate.getName().equals(RoleType.COMMERCIAL_POS.getValue());
+
                         if (!hasValidPOSRole) {
-                            throw new IllegalArgumentException("POS users must have HEAD_OF_POS or COMMERCIAL_POS role");
+                            throw new IllegalArgumentException(
+                                    "POS users must have HEAD_OF_POS or COMMERCIAL_POS role");
                         }
                         newUser.setRole(roleToValidate);
                     }
                 }
             }
         }
-        
-        // Set role - use provided role or default to SIMPLE_USER (skip if already set for POS users)
+
+        // Set role - use provided role or default to SIMPLE_USER (skip if already set
+        // for POS users)
         if (newUser.getRole() == null) {
             if (user.getRole() != null) {
                 // If role has only ID, fetch the full role entity
-                if (user.getRole().getId() != null && (user.getRole().getName() == null || user.getRole().getName().trim().isEmpty())) {
+                if (user.getRole().getId() != null
+                        && (user.getRole().getName() == null || user.getRole().getName().trim().isEmpty())) {
                     Role fullRole = roleRepository.findById(user.getRole().getId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Role not found with id: " + user.getRole().getId()));
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Role not found with id: " + user.getRole().getId()));
                     newUser.setRole(fullRole);
                 } else if (user.getRole().getName() != null && !user.getRole().getName().trim().isEmpty()) {
                     // If role has name, try to find by name or use the provided role
@@ -197,36 +202,37 @@ public class UserService {
                 newUser.setRole(userRole);
             }
         }
-        
+
         // Handle enterprise assignment if provided
         if (user.getEnterprise() != null) {
             Enterprise enterprise = enterpriseRepository.findById(user.getEnterprise().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Enterprise not found with id: " + user.getEnterprise().getId()));
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Enterprise not found with id: " + user.getEnterprise().getId()));
             newUser.setEnterprise(enterprise);
         }
-        
+
         userRepository.save(newUser);
         log.info("User created successfully with email: {}", newUser.getEmail());
-        
+
         // Send password setup invitation if no password was provided
         if (user.getPassword() == null || user.getPassword().trim().isEmpty()) {
             sendPasswordSetupInvitation(newUser);
         }
-        
+
         return newUser;
     }
 
     public void deleteById(Integer id) {
         validateUserDeletion(id);
-        
+
         // Delete all tokens associated with this user first using optimized query
         List<Token> userTokens = tokenRepository.findByUserIdIn(List.of(id));
-        
+
         if (!userTokens.isEmpty()) {
             tokenRepository.deleteAll(userTokens);
             log.info("Deleted {} tokens for user ID: {}", userTokens.size(), id);
         }
-        
+
         userRepository.deleteById(id);
         log.info("User deleted successfully with ID: {}", id);
     }
@@ -269,12 +275,13 @@ public class UserService {
 
     public PinVerificationResponse verifyPinWithEnterprise(String email, String pin) {
         Optional<User> user = findByEmail(email);
-        
+
         if (user.isPresent() && user.get().getPin() != null && user.get().getPin().equals(pin)) {
             User foundUser = user.get();
-            
+
             PinVerificationResponse.EnterpriseThemeData enterpriseTheme = null;
-            
+            PinVerificationResponse.PosData posData = null;
+
             // Check if user has an enterprise assigned
             if (foundUser.getEnterprise() != null) {
                 enterpriseTheme = PinVerificationResponse.EnterpriseThemeData.builder()
@@ -285,18 +292,30 @@ public class UserService {
                         .logoUrl(foundUser.getEnterprise().getLogoUrl())
                         .build();
             }
-            
+
+            // POS
+            if (foundUser.getPos() != null) {
+                var pos = foundUser.getPos();
+                posData = PinVerificationResponse.PosData.builder()
+                        .posId(pos.getId()) // adapte aux champs de ton entity POS
+                        .posCode(pos.getCodeOfPOS()) // tu peux aussi utiliser pos.getCode() si ça existe
+                        .posName(pos.getPosName()) // adapte selon ton entity
+                        .build();
+            }
+
             return PinVerificationResponse.builder()
                     .valid(true)
                     .message("PIN verified successfully")
                     .enterpriseTheme(enterpriseTheme)
+                    .pos(posData)
                     .build();
         }
-        
+
         return PinVerificationResponse.builder()
                 .valid(false)
                 .message("Invalid PIN")
                 .enterpriseTheme(null)
+                .pos(null)
                 .build();
     }
 
@@ -357,24 +376,27 @@ public class UserService {
     private void validateUserDeletion(Integer userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        
+
         // Check if user is managing an enterprise
         Optional<Enterprise> managedEnterprise = enterpriseRepository.findByManagerId(userId);
         if (managedEnterprise.isPresent()) {
-            throw new IllegalStateException("Cannot delete user: This user is managing an enterprise. Please reassign the enterprise manager first.");
+            throw new IllegalStateException(
+                    "Cannot delete user: This user is managing an enterprise. Please reassign the enterprise manager first.");
         }
-        
+
         // Check if user is assigned as head of any organizational unit
         if (user.getRole() != null) {
             Role role = user.getRole();
             if (role.getName().equals(RoleType.HEAD_OF_SECTOR.getValue())) {
-                throw new IllegalStateException("Cannot delete user: assigned as head of sector. Reassign sector first.");
+                throw new IllegalStateException(
+                        "Cannot delete user: assigned as head of sector. Reassign sector first.");
             }
             if (role.getName().equals(RoleType.HEAD_OF_ZONE.getValue())) {
                 throw new IllegalStateException("Cannot delete user: assigned as head of zone. Reassign zone first.");
             }
             if (role.getName().equals(RoleType.HEAD_OF_REGION.getValue())) {
-                throw new IllegalStateException("Cannot delete user: assigned as head of region. Reassign region first.");
+                throw new IllegalStateException(
+                        "Cannot delete user: assigned as head of region. Reassign region first.");
             }
             if (role.getName().equals(RoleType.HEAD_OF_POS.getValue())) {
                 throw new IllegalStateException("Cannot delete user: assigned as head of POS. Reassign POS first.");
@@ -400,7 +422,7 @@ public class UserService {
         if (roleIds == null || roleIds.isEmpty()) {
             throw new IllegalArgumentException("At least one role ID must be provided");
         }
-        
+
         // Since user can only have one role, use the first role ID
         Integer roleId = roleIds.get(0);
         Role role = roleRepository.findById(roleId)
@@ -424,7 +446,8 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    // Method 5: Remove multiple roles from user (deprecated - users now have single role)
+    // Method 5: Remove multiple roles from user (deprecated - users now have single
+    // role)
     public User removeRolesFromUser(Integer userId, List<Integer> roleIds) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
@@ -446,28 +469,32 @@ public class UserService {
         return userRepository.save(user);
     }
 
-/*
-    // Create User
-    public UserResponseDTO createUser(UserRequest request) throws MessagingException {
-        User user = userMapper.toEntity(request);
-        user.setEnabled(false); // needs activation
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user = userRepository.save(user);
-        sendValidationEmail(user);
-        return userMapper.toDto(user);
-    }
-
-    @Transactional
-    public UserResponseDTO updateUser(Integer userId, UserRequest updateDTO) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        if (updateDTO.getFirstname() != null) user.setFirstname(updateDTO.getFirstname());
-        if (updateDTO.getLastname() != null) user.setLastname(updateDTO.getLastname());
-        if (updateDTO.getEmail() != null) user.setEmail(updateDTO.getEmail());
-
-        return userMapper.toDto(userRepository.save(user));
-    }*/
+    /*
+     * // Create User
+     * public UserResponseDTO createUser(UserRequest request) throws
+     * MessagingException {
+     * User user = userMapper.toEntity(request);
+     * user.setEnabled(false); // needs activation
+     * user.setPassword(passwordEncoder.encode(request.getPassword()));
+     * user = userRepository.save(user);
+     * sendValidationEmail(user);
+     * return userMapper.toDto(user);
+     * }
+     * 
+     * @Transactional
+     * public UserResponseDTO updateUser(Integer userId, UserRequest updateDTO) {
+     * User user = userRepository.findById(userId)
+     * .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+     * 
+     * if (updateDTO.getFirstname() != null)
+     * user.setFirstname(updateDTO.getFirstname());
+     * if (updateDTO.getLastname() != null)
+     * user.setLastname(updateDTO.getLastname());
+     * if (updateDTO.getEmail() != null) user.setEmail(updateDTO.getEmail());
+     * 
+     * return userMapper.toDto(userRepository.save(user));
+     * }
+     */
 
     // Delete User
     public void deleteUser(Integer id) {
@@ -475,20 +502,20 @@ public class UserService {
     }
 
     /*
-        // Get User
-        public UserResponseDTO getUser(Integer id) {
-            return userRepository.findById(id)
-                    .map(userMapper::toDto)
-                    .orElseThrow(() -> new RuntimeException("User not found"));
-        }
-
-        // Get All
-        public List<UserResponseDTO> getAllUsers() {
-            return userRepository.findAll().stream()
-                    .map(userMapper::toDto)
-                    .collect(Collectors.toList());
-        }
-    */
+     * // Get User
+     * public UserResponseDTO getUser(Integer id) {
+     * return userRepository.findById(id)
+     * .map(userMapper::toDto)
+     * .orElseThrow(() -> new RuntimeException("User not found"));
+     * }
+     * 
+     * // Get All
+     * public List<UserResponseDTO> getAllUsers() {
+     * return userRepository.findAll().stream()
+     * .map(userMapper::toDto)
+     * .collect(Collectors.toList());
+     * }
+     */
     // Assign Role
     public void assignRole(Integer userId, Integer roleId) {
         User user = userRepository.findById(userId).orElseThrow();
@@ -527,11 +554,11 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("Enterprise not found"));
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        
+
         // Remove user from enterprise's user list
         enterprise.getUsersInEnterprise().removeIf(u -> u.getId().equals(userId));
         enterpriseRepository.save(enterprise);
-        
+
         // Clear user's enterprise reference
         user.setEnterprise(null);
         userRepository.save(user);
@@ -591,8 +618,7 @@ public class UserService {
                 EmailTemplateName.ACTIVATE_ACCOUNT,
                 ACTIVATION_URL,
                 newToken,
-                "Account Activation"
-        );
+                "Account Activation");
     }
 
     private void sendPasswordSetupInvitation(User user) throws MessagingException, IOException {
@@ -605,8 +631,7 @@ public class UserService {
                 EmailTemplateName.PASSWORD_SETUP_INVITATION,
                 passwordSetupUrlWithCode,
                 newToken,
-                "Complete Your Account Setup - Password Required"
-        );
+                "Complete Your Account Setup - Password Required");
     }
 
     private String generateAndSaveActivationToken(User user) {
@@ -655,12 +680,12 @@ public class UserService {
 
     public User getCurrentAuthenticatedUser() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        
-        if (authentication == null || !authentication.isAuthenticated() || 
-            "anonymousUser".equals(authentication.getName())) {
+
+        if (authentication == null || !authentication.isAuthenticated() ||
+                "anonymousUser".equals(authentication.getName())) {
             throw new RuntimeException("User not authenticated");
         }
-        
+
         String email = authentication.getName();
         System.out.println(email);
         return userRepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
@@ -698,15 +723,15 @@ public class UserService {
         for (Integer userId : userIds) {
             validateUserDeletion(userId);
         }
-        
+
         // Delete all tokens associated with these users first using optimized query
         List<Token> userTokens = tokenRepository.findByUserIdIn(userIds);
-        
+
         if (!userTokens.isEmpty()) {
             tokenRepository.deleteAll(userTokens);
             log.info("Deleted {} tokens for bulk user deletion", userTokens.size());
         }
-        
+
         userRepository.deleteAllById(userIds);
         log.info("Bulk deleted {} users successfully", userIds.size());
     }
@@ -729,6 +754,6 @@ public class UserService {
     public Page<User> findByRoleName(String roleName, Pageable pageable) {
         return userRepository.findByRoleName(roleName, pageable);
     }
-    
+
     // End of UserService class
 }

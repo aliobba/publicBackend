@@ -1,5 +1,6 @@
 package com.ooredoo.report_builder.controller;
 
+import com.ooredoo.report_builder.dto.PosResponseDto;
 import com.ooredoo.report_builder.entity.POS;
 import com.ooredoo.report_builder.services.PosService;
 import com.ooredoo.report_builder.user.User;
@@ -24,7 +25,7 @@ public class POSController {
     private PosService posService;
 
     @GetMapping
-    public ResponseEntity<Page<POS>> getAllPOS(
+    public ResponseEntity<Page<PosResponseDto>> getAllPOS(
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(posService.findAll(pageable));
     }
@@ -36,9 +37,16 @@ public class POSController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<List<PosResponseDto>> getPOSByUserId(@PathVariable Integer userId) {
+        List<PosResponseDto> posList = posService.getPosByUserId(userId);
+        return ResponseEntity.ok(posList);
+    }
+
     @GetMapping("/posBySector/sector/{sectorId}")
-    public ResponseEntity<List<POS>> getPOSBySectorId(@PathVariable Integer sectorId) {
-        return ResponseEntity.ok(posService.findBySectorId(sectorId));
+    public ResponseEntity<List<PosResponseDto>> getPOSBySectorId(@PathVariable Integer sectorId) {
+        List<PosResponseDto> posList = posService.findBySectorId(sectorId);
+        return ResponseEntity.ok(posList);
     }
 
     @GetMapping("/users/{headOfPOSId}")
@@ -106,8 +114,11 @@ public class POSController {
             @PathVariable Integer posId,
             @PathVariable Integer userId) {
         try {
-            POS pos = posService.assignUserToPOS(posId, userId);
-            return ResponseEntity.ok(Map.of("message", "User assigned to POS successfully", "pos", pos));
+            PosResponseDto posDto = posService.assignUserToPOS(posId, userId);
+            return ResponseEntity.ok(
+                    Map.of(
+                            "message", "User assigned to POS successfully",
+                            "pos", posDto));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", e.getMessage()));
