@@ -51,6 +51,7 @@ C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldf
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\FormWithAssignmentsDTO.java
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\MessageResponse.java
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\PinVerificationResponse.java
+C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\PosResponseDto.java
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\RoleInfoDTO.java
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\SubmissionValueDTO.java
 C:\workspace\poc_pos_reporting_mobile_app\backendfieldforce-main-3\backendfieldforce\src\main\java\com\ooredoo\report_builder\dto\UploadedFilesDTO.java
