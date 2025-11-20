@@ -18,7 +18,10 @@ import org.springframework.scheduling.annotation.EnableAsync;
 public class BuliderReportApiApplication {
 
 	public static void main(String[] args) {
-		Dotenv dotenv = Dotenv.load(); // charge .env
+		Dotenv dotenv = Dotenv.configure()
+                .ignoreIfMalformed()
+                .ignoreIfMissing()   // <<< LA LIGNE IMPORTANTE
+                .load(); // charge .env
 
 		// injecter les variables dans le système
 		dotenv.entries().forEach(entry -> System.setProperty(entry.getKey(), entry.getValue()));
